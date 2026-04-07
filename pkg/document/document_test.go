@@ -1,6 +1,10 @@
 package document
 
 import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
 	"os"
 	"testing"
 
@@ -956,6 +960,77 @@ func TestDocumentOpenFromMemory(t *testing.T) {
 			t.Log(run.Text.Content)
 		}
 	}
+}
+
+func TestDocumentOpenFromMemoryWithStrictNamespace(t *testing.T) {
+	files := buildTestDocxReader(t, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main">
+  <w:body>
+    <w:p>
+      <w:r>
+        <w:t>Strict 文档</w:t>
+      </w:r>
+    </w:p>
+  </w:body>
+</w:document>`)
+
+	doc, err := OpenFromMemory(files)
+	if err != nil {
+		t.Fatalf("Failed to open strict namespace document: %v", err)
+	}
+
+	paragraphs := doc.Body.GetParagraphs()
+	if len(paragraphs) != 1 {
+		t.Fatalf("Expected 1 paragraph, got %d", len(paragraphs))
+	}
+
+	if got := paragraphs[0].Runs[0].Text.Content; got != "Strict 文档" {
+		t.Fatalf("Expected strict namespace text to be parsed, got %q", got)
+	}
+}
+
+func TestDocumentOpenFromMemoryWithInvalidRootReturnsError(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("OpenFromMemory should return an error instead of panicking: %v", r)
+		}
+	}()
+
+	files := buildTestDocxReader(t, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<document xmlns="https://example.com/custom-wordprocessingml">
+  <body/>
+</document>`)
+
+	_, err := OpenFromMemory(files)
+	if err == nil {
+		t.Fatal("Expected invalid document root to return an error")
+	}
+
+	if !errors.Is(err, ErrInvalidDocument) {
+		t.Fatalf("Expected ErrInvalidDocument, got %v", err)
+	}
+}
+
+func buildTestDocxReader(t *testing.T, documentXML string) io.ReadCloser {
+	t.Helper()
+
+	var buf bytes.Buffer
+	zipWriter := zip.NewWriter(&buf)
+
+	fileWriter, err := zipWriter.Create("word/document.xml")
+	if err != nil {
+		t.Fatalf("Failed to create document.xml entry: %v", err)
+	}
+
+	if _, err := fileWriter.Write([]byte(documentXML)); err != nil {
+		t.Fatalf("Failed to write document.xml entry: %v", err)
+	}
+
+	if err := zipWriter.Close(); err != nil {
+		t.Fatalf("Failed to close test DOCX writer: %v", err)
+	}
+
+	return io.NopCloser(bytes.NewReader(buf.Bytes()))
 }
 
 // TestAddPageBreak 测试添加分页符功能
