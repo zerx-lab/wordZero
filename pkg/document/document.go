@@ -15,6 +15,11 @@ import (
 	"github.com/zerx-lab/wordZero/pkg/style"
 )
 
+const (
+	wordprocessingMLNamespace       = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+	wordprocessingMLStrictNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+)
+
 // Document 表示一个Word文档
 type Document struct {
 	// 文档的主要内容
@@ -2016,19 +2021,40 @@ func (d *Document) parseDocument() error {
 
 		switch t := token.(type) {
 		case xml.StartElement:
-			if t.Name.Local == "document" && t.Name.Space == "http://schemas.openxmlformats.org/wordprocessingml/2006/main" {
+			if isWordprocessingDocumentElement(t) {
 				// 开始解析文档
 				if err := d.parseDocumentElement(decoder); err != nil {
 					return err
 				}
 				goto done
 			}
+			if t.Name.Local == "document" {
+				return WrapError("parse_document", fmt.Errorf("%w: unsupported document namespace %q", ErrInvalidDocument, t.Name.Space))
+			}
 		}
 	}
 
+	return WrapError("parse_document", fmt.Errorf("%w: missing document root", ErrInvalidDocument))
+
 done:
+	if d.Body == nil {
+		return WrapError("parse_document", fmt.Errorf("%w: missing document body", ErrInvalidDocument))
+	}
 	Infof("解析完成，共 %d 个元素", len(d.Body.Elements))
 	return nil
+}
+
+func isWordprocessingDocumentElement(start xml.StartElement) bool {
+	if start.Name.Local != "document" {
+		return false
+	}
+
+	switch start.Name.Space {
+	case wordprocessingMLNamespace, wordprocessingMLStrictNamespace:
+		return true
+	default:
+		return false
+	}
 }
 
 // parseDocumentElement 解析文档元素
