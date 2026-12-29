@@ -2158,6 +2158,43 @@ func (d *Document) parseParagraph(decoder *xml.Decoder, startElement xml.StartEl
 	}
 }
 
+// parseParagraphBorders 解析段落四周的边框及其样式。
+func (d *Document) parseParagraphBorders(decoder *xml.Decoder) (*ParagraphBorder, error) {
+	borders := &ParagraphBorder{}
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, WrapError("parse_paragraph_borders", err)
+		}
+		switch t := token.(type) {
+		case xml.StartElement:
+			line := &ParagraphBorderLine{
+				Val:   getAttributeValue(t.Attr, "val"),
+				Color: getAttributeValue(t.Attr, "color"),
+				Sz:    getAttributeValue(t.Attr, "sz"),
+				Space: getAttributeValue(t.Attr, "space"),
+			}
+			switch t.Name.Local {
+			case "top":
+				borders.Top = line
+			case "left":
+				borders.Left = line
+			case "bottom":
+				borders.Bottom = line
+			case "right":
+				borders.Right = line
+			}
+			if err := d.skipElement(decoder, t.Name.Local); err != nil {
+				return nil, err
+			}
+		case xml.EndElement:
+			if t.Name.Local == "pBdr" {
+				return borders, nil
+			}
+		}
+	}
+}
+
 // parseParagraphProperties 解析段落属性
 func (d *Document) parseParagraphProperties(decoder *xml.Decoder, paragraph *Paragraph) error {
 	paragraph.Properties = &ParagraphProperties{}
@@ -2180,6 +2217,12 @@ func (d *Document) parseParagraphProperties(decoder *xml.Decoder, paragraph *Par
 				if err := d.skipElement(decoder, t.Name.Local); err != nil {
 					return err
 				}
+			case "pBdr":
+				borders, err := d.parseParagraphBorders(decoder)
+				if err != nil {
+					return err
+				}
+				paragraph.Properties.ParagraphBorder = borders
 			case "spacing":
 				// 间距
 				spacing := &Spacing{}
