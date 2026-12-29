@@ -378,6 +378,7 @@ func demonstrateTemplateInheritance() {
 ## 段落操作方法
 
 ### 段落格式设置
+- [`SetBorder(top, left, bottom, right *ParagraphBorderConfig)`](document.go) - 设置段落边框。打开并保存文档时会保留各边的样式、颜色、粗细和间距。
 - [`SetAlignment(alignment AlignmentType)`](document.go) - 设置段落对齐方式
 - [`SetSpacing(config *SpacingConfig)`](document.go) - 设置段落间距
 - [`SetStyle(styleID string)`](document.go) - 设置段落样式
